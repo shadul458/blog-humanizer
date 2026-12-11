@@ -268,8 +268,18 @@ async function boot(){
     setStatus("Downloading Python runtime (step 1 of 3)…", "busy");
     py = await loadPyodide({indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"});
     setStatus("Loading 3,695-word lexicon and detector (step 2 of 3)…", "busy");
-    const [src, lex, det] = await Promise.all(["engine/humanizer.txt", "engine/data/ai_lexicon.json", "engine/data/detector.json"].map(async p => {
-      const r = await fetch(p); if (!r.ok) throw new Error(p + " " + r.status); return r.text(); }));
+    // GitHub Pages serves the repo files as they are; the claude.ai copy serves them under engine/.
+    const SETS = [["humanizer.py", "data/ai_lexicon.json", "data/detector.json"],
+                  ["engine/humanizer.txt", "engine/data/ai_lexicon.json", "engine/data/detector.json"]];
+    let src, lex, det, lastErr;
+    for (const set of SETS) {
+      try {
+        [src, lex, det] = await Promise.all(set.map(async p => {
+          const r = await fetch(p); if (!r.ok) throw new Error(p + " " + r.status); return r.text(); }));
+        break;
+      } catch (e) { lastErr = e; src = null; }
+    }
+    if (!src) throw lastErr;
     py.FS.mkdirTree("/engine/data");
     py.FS.writeFile("/engine/humanizer.py", src);
     py.FS.writeFile("/engine/data/ai_lexicon.json", lex);

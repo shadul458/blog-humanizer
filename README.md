@@ -7,6 +7,8 @@ It cuts AI filler and structures, swaps 3,695 data-ranked AI-overused words for 
 adds contractions and spoken transitions, and varies sentence rhythm. Every sentence is checked so numbers, names,
 links and negations survive. It builds several variants and keeps the one its trained detector scores most human.
 
+**Web app:** https://shadul458.github.io/blog-humanizer/ (paste a draft, click Humanize; nothing to install).
+
 ```bash
 python3 humanizer.py draft.md                 # writes draft.humanized.md and prints a before/after report
 python3 humanizer.py draft.md --log           # also list every change
@@ -24,7 +26,7 @@ python3 -m unittest discover tests            # 22 regression tests
 | `data/detector.json` | Style-based AI-text detector (AUC 0.994 on held-out text) |
 | `tools/` | Scripts that rebuild the lexicon and detector and evaluate the humanizer |
 | `tests/` | Regression tests and six AI-written B2B fixtures |
-| `web/index.html` | Browser version: runs this same `humanizer.py` in the page via Pyodide (published with `engine/humanizer.txt` and `engine/data/*.json` beside it) |
+| `index.html` | Web app: runs this same `humanizer.py` in the browser via Pyodide. Live at https://shadul458.github.io/blog-humanizer/ |
 | `RESEARCH.md` | Sources, measurements, results and limits |
 | `CLAUDE.md` | The paste → run → review workflow |
 
