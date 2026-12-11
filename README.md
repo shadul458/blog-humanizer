@@ -24,7 +24,7 @@ python3 -m unittest discover tests            # 22 regression tests
 | `data/detector.json` | Style-based AI-text detector (AUC 0.994 on held-out text) |
 | `tools/` | Scripts that rebuild the lexicon and detector and evaluate the humanizer |
 | `tests/` | Regression tests and six AI-written B2B fixtures |
-| `web/index.html` | Browser version (v1 rules) |
+| `web/index.html` | Browser version: runs this same `humanizer.py` in the page via Pyodide (published with `engine/humanizer.txt` and `engine/data/*.json` beside it) |
 | `RESEARCH.md` | Sources, measurements, results and limits |
 | `CLAUDE.md` | The paste → run → review workflow |
 
