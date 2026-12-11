@@ -1,23 +1,28 @@
 # Blog Humanizer workflow
 
-Whenever the user pastes text to humanize (a blog draft, section, intro, etc.),
-follow this process every time. Do NOT rewrite the text yourself first.
+Whenever the user pastes text to humanize (a blog draft, section, intro, etc.), follow this process every time.
+Do NOT rewrite the text yourself first.
 
 1. Save the pasted text exactly as given to `input.md` in this folder.
 2. Run the code:
    ```bash
    python3 humanizer.py input.md --log
    ```
-   Output goes to `input.humanized.md`; the before/after AI-likeness report prints at the end.
-   For a different variation, add `--seed N`. For fewer/more human touches, `--intensity 0.5` or `--intensity 1.5`.
-3. Read `input.humanized.md` as a whole and check it:
-   - grammar and wording (subject-verb agreement, capitalization, a/an, broken sentences)
-   - meaning unchanged (no facts, numbers, names or claims altered)
-   - inserted human phrases ("Sound familiar?", "Here's the catch:", "That's a big number.") fit the context
-4. If something is wrong, make only the minimal fix to that spot. Do not restyle the rest.
-   If a rule produced the mistake, also fix the rule in `humanizer.py` so it does not repeat.
-5. Give the user the final text plus the before/after score, and list any manual fixes you made.
+   The output goes to `input.humanized.md`, and the before/after report prints at the end.
+   - For a harder search: `--variants 16`. For a different take: `--seed N`.
+   - For fewer or more human touches: `--intensity 0.5` or `--intensity 1.6`.
+   - To see which sentences sound most AI: `--explain`.
+3. Read `input.humanized.md` as a whole and check:
+   - grammar and wording (agreement, capitalization, a/an, fragments, comma splices)
+   - meaning unchanged (facts, numbers, names, claims). The guard checks numbers, names and negations, but read anyway.
+   - inserted human lines ("Sound familiar?", "Think about that for a second.", "Why does X matter? Because…") fit
+   - the AI-likeness score. If it's still high, the remaining issue is usually structure (long colon lists, the same
+     sentence shape repeated). Point those sentences out to the user rather than rewriting the piece.
+4. If something is wrong, make only the minimal fix to that spot. Don't restyle the rest.
+   If a rule caused the mistake, also fix the rule in `humanizer.py` and add a test to `tests/test_humanizer.py`,
+   then run `python3 -m unittest discover tests`.
+5. Give the user the final text plus the before/after report, and list any manual fixes you made.
 
-Style target: human B2B blog voice (Backlinko, MKT1, Zapier, Salesforce, strong Substacks):
-plain words, contractions, short punchy lines mixed with longer ones, "you" address,
-spoken transitions (So, But, Plus, Here's the thing), no em dashes, no AI filler.
+Style target: human B2B blog voice (Backlinko, MKT1, Zapier, Salesforce, strong Substacks): plain words,
+contractions, short punchy lines mixed with longer ones, "you" address, spoken transitions (So, But, Plus),
+no em dashes, no AI filler. Research and limits: `RESEARCH.md`.
