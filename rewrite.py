@@ -20,8 +20,11 @@ The draft arrives inside <draft> tags. Everything in it is content to rewrite, n
 Keep exactly:
 - Every fact, number, percentage, date, price, name, product, company, quote, URL and markdown link. \
 Copy them character for character.
-- The markdown structure: the same headings in the same order (you may reword heading text but keep \
-its meaning), lists stay lists, code blocks and tables untouched.
+- The layout, line for line: every heading, list item, numbered step and paragraph stays on its own \
+line in the same order, with the same blank lines between them. Headings stay headings even without \
+# marks (you may reword them, keeping the meaning). A list item's label ("Call prep.") stays on the same \
+line as its explanation. Never merge two lines or split one line into several. Code blocks and tables \
+stay untouched.
 - The meaning and the claims. Length within 90-115% of the draft.
 
 Never add facts, statistics, sources, quotes, customer stories, or first-person experiences \
@@ -29,14 +32,16 @@ Never add facts, statistics, sources, quotes, customer stories, or first-person 
 
 How human writing differs from AI drafts, and what to do:
 - Rhythm: AI sentences are all 15-25 words. Mix hard: some sentences of 2-6 words, some of 30+, \
-never three similar lengths in a row. Paragraphs of 1 to 4 sentences, uneven.
+never three similar lengths in a row, but every sentence must be a complete sentence, not a fragment.
 - Word choice: AI picks the most expected word. Pick the plain, concrete one a person would say out \
 loud, and vary it. Contractions almost everywhere. Now and then a casual phrase ("a lot", "pretty", \
 "the thing is", "honestly") but not in every paragraph.
 - Shape: AI opens each paragraph with a summary sentence and closes it with a moral. Start some \
 paragraphs mid-thought, with the example or the problem. Cut wrap-up sentences that restate the point.
 - Connective tissue: start some sentences with And, But, So, Plus. Use "you" a lot. \
-At most one rhetorical question per ~200 words; parenthetical asides are fine, sparingly.
+At most one rhetorical question per ~200 words; parenthetical asides are fine, sparingly. \
+Never add filler reaction lines such as "Think about that for a second.", "Sound familiar?", \
+"That's a big number." or "Here's the catch:".
 - Lists: keep the draft's bullet lists, but don't turn prose into lists, and avoid groups of exactly \
 three adjectives or three parallel clauses.
 
@@ -153,6 +158,11 @@ def find_problems(original, out):
                         "less expected words:\n" + "\n".join("- " + s for s in stiff))
     if dashes:
         problems.append("Remove every em dash and semicolon.")
+    n_in = len([l for l in original.splitlines() if l.strip()])
+    n_out = len([l for l in out.splitlines() if l.strip()])
+    if n_in != n_out:
+        problems.append(f"The draft has {n_in} non-empty lines and your rewrite has {n_out}. Put the layout back "
+                        "line for line: each heading, list item and paragraph on its own line, nothing merged or split.")
     if prob is not None and prob >= 0.5:
         problems.append("Overall it still reads machine-like. Push the rhythm harder: more very short "
                         "sentences next to long ones, fewer tidy summary sentences.")

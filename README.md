@@ -51,5 +51,6 @@ python3 -m unittest discover tests            # 28 tests (the rewrite tests use 
 | `RESEARCH.md` | Sources, measurements, results and limits |
 | `CLAUDE.md` | The paste → run → review workflow |
 
-Results: on six AI-written B2B drafts, detector AI-likeness drops from 98–100 to 21–81. Numbers and names stay intact,
+The author's layout is kept: every heading, list item and paragraph stays on its own line, and nothing is
+added by default. Results: on six AI-written B2B drafts, detector AI-likeness drops from 98–100 to 14–74. Numbers and names stay intact,
 and human writing passes through essentially unchanged. See `RESEARCH.md` for the method and limits.

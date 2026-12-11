@@ -135,5 +135,46 @@ class Restraint(unittest.TestCase):
         self.assertLess(H.detector_prob(human), 0.5)
 
 
+class Structure(unittest.TestCase):
+    """The author's layout survives: headings, list items and paragraphs keep their own lines."""
+    DRAFT = read(os.path.join(os.path.dirname(__file__), "fixtures", "b2b_lines.md"))
+
+    def lines(self, text):
+        return [l.strip() for l in text.splitlines() if l.strip()]
+
+    def test_every_line_stays_a_line(self):
+        self.assertEqual(len(self.lines(hz(self.DRAFT))), len(self.lines(self.DRAFT)))
+
+    def test_plain_heading_keeps_its_own_line(self):
+        out = self.lines(hz(self.DRAFT))
+        self.assertIn("What sales teams actually use it for", out)
+        self.assertIn("Setting it up in Claude", out)
+
+    def test_list_item_label_stays_with_its_text(self):
+        out = self.lines(hz(self.DRAFT))
+        self.assertTrue(any(l.startswith("Call prep. A brief before each meeting") for l in out))
+        self.assertTrue(any(l.startswith("Follow-ups and CRM notes. Drafts") for l in out))
+        self.assertTrue(any(l.startswith("2. Upload your sales playbook") for l in out))
+
+    def test_blank_line_paragraphs_not_resplit(self):
+        para = ("Sales teams waste hours on admin. Reps log calls by hand. Managers chase updates. "
+                "Forecasts slip. Deals stall without anyone noticing. Nobody trusts the numbers.")
+        self.assertEqual(len([p for p in hz(para).split("\n\n") if p.strip()]), 1)
+
+    def test_hard_wrapped_lines_are_rejoined(self):
+        out = hz("Reps spend a lot of time\nsearching for content they need.\n")
+        self.assertEqual(len(self.lines(out)), 1)
+
+    def test_comma_so_is_not_chopped_into_a_fragment(self):
+        s = ("Connect your CRM and upload the playbook that explains how you sell to mid-market buyers in North "
+             "America and Europe, so its answers come from your deals and your own process instead of generic advice.")
+        self.assertIn(", so its answers come from your deals", hz(s))
+
+    def test_no_stock_lines_by_default(self):
+        out = hz(self.DRAFT)
+        for line in H.STAT_REACTIONS + H.STRUGGLE_REACTIONS + ["Think about that for a second.", "Here's the catch"]:
+            self.assertNotIn(line, out)
+
+
 if __name__ == "__main__":
     unittest.main()

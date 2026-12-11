@@ -36,7 +36,7 @@ real human B2B writing "AI" because of its vocabulary.
 
 | Test | Before | After |
 |---|---|---|
-| 6 AI-written B2B blog drafts: detector AI-likeness | 98–100 | 21–81 |
+| 6 AI-written B2B blog drafts: detector AI-likeness | 98–100 | 14–74 |
 | 60 general AI passages (corpus): mean P(AI) | 0.86 | 0.76 |
 | 30 human essays (Paul Graham): mean P(AI) | 0.08 | 0.07 (left alone) |
 | Numbers and names intact | | 90/90 passages |

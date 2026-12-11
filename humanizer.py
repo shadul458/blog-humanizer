@@ -302,25 +302,25 @@ TRANSITIONS = [
     (r"(?:Nevertheless|Nonetheless|Notwithstanding),\s*", ["Still, ", "Even so, "]),
     (r"However,\s*", ["But ", "But ", "That said, ", "Still, "]),
     (r"(?:Ultimately|In the final analysis),\s*", ["In the end, ", "When it comes down to it, "]),
-    (r"(?:In conclusion|To conclude|In summary|To summarize|To sum up|In essence|In closing),\s*", ["Bottom line? ", "In short, ", "So, "]),
+    (r"(?:In conclusion|To conclude|In summary|To summarize|To sum up|In essence|In closing),\s*", ["In short, ", "So, "]),
     (r"Overall,\s*", ["All in all, ", "Overall, "]),
-    (r"Importantly,\s*", ["And this matters: ", "Key point: "]),
+    (r"Importantly,\s*", ["Also, ", "And "]),
     (r"(?:The truth|The reality|The fact of the matter|The uncomfortable truth) is(?: that)?,?\s*", ["Truth is, ", "In practice, "]),
     (r"In reality,\s*", ["In practice, ", "In real life, "]),
     (r"This means(?: that)?\s+", ["In other words, ", "That means "]),
-    (r"This is because\s+", ["That's because ", "Why? Because "]),
+    (r"This is because\s+", ["That's because "]),
     (r"This is why\s+", ["That's why "]),
     (r"This is (?=(?:a|an|the|where|what|how|exactly|especially|also|not|why|because)\b)", ["That's ", "This is ", "It's "]),
     (r"This (?=(?:helps|lets|means|makes|gives|keeps|saves|cuts|frees|turns)\b)", ["That ", "This "]),
-    (r"As a result,\s*", ["The result? ", "So ", "As a result, "]),
+    (r"As a result,\s*", ["So ", "As a result, "]),
     (r"For (?:example|instance),\s*", ["For example, ", "For instance, ", "For example, "]),
     (r"The key is to\s+", ["The trick is to "]),
-    (r"The key takeaway (?:here )?is(?: that)?\s+", ["The big takeaway? "]),
+    (r"The key takeaway (?:here )?is(?: that)?\s+", ["The main takeaway is "]),
     (r"First and foremost,\s*", ["First, "]), (r"Last but not least,\s*", ["Finally, "]),
-    (r"Similarly,\s*", ["Same goes for this. ", "Similarly, ", "Likewise, "]),
+    (r"Similarly,\s*", ["Similarly, ", "Likewise, "]),
     (r"By (?:doing so|implementing (?:these|this) (?:strategies|steps|tips|practices)),\s*", ["Do this and ", "That way, "]),
 ]
-STAT_REACTIONS = ["That's a big number.", "That's not a small gap.", "Think about that for a second."]
+STAT_REACTIONS = ["That's a big number.", "That's not a small gap."]
 STRUGGLE_REACTIONS = ["Sound familiar?"]
 
 COMMON_STARTS = set("""
@@ -526,8 +526,9 @@ class Humanizer:
         self.apos = "’" if text.count("’") > text.count("'") else "'"
         self.rng = random.Random(seed)
         self.contraction_rate = contraction_rate
-        self.inject_budget = max(1, int(len(text.split()) / 120 * intensity))
-        self.fragment_budget = 1 if intensity < 1.5 else 2
+        # intensity 0 (the default) adds no lines of its own: only opt-in via --intensity.
+        self.inject_budget = 0 if intensity <= 0 else max(1, int(len(text.split()) / 120 * intensity))
+        self.fragment_budget = 0 if intensity <= 0 else (1 if intensity < 1.5 else 2)
         self.used, self.picked, self.log = set(), set(), []
         self.reverts = 0
         self.body = re.sub(r"^\s*#.*$", "", text, flags=re.M)
@@ -669,10 +670,9 @@ class Humanizer:
         return [s]
 
     def split_long(self, s):
-        if len(s.split()) < (22 if ", but " in s else 30):
+        if len(s.split()) < 32:
             return [s]
-        for joiner, start in ((", which means ", "That means "), (", which is why ", "That's why "),
-                              (", but ", "But "), (", and ", "And "), (", so ", "So ")):
+        for joiner, start in ((", which means ", "That means "), (", which is why ", "That's why "), (", but ", "But ")):
             idx = s.find(joiner)
             while idx != -1:
                 left, right = s[:idx], s[idx + len(joiner):]
@@ -851,7 +851,7 @@ class Humanizer:
             t = self.transition(s)
             out.append(t if self.guard(s, t) is None else s)
         out = self.inject_human(out)
-        return "\n\n".join(" ".join(g) for g in self.regroup(out))
+        return " ".join(out)
 
     def process_line_light(self, line):
         """Headings, list items, quotes: vocabulary + contractions only."""
@@ -880,18 +880,44 @@ class Humanizer:
                 if block.count("```") % 2 == 1:
                     in_code = not in_code
                 continue
-            lines = block.split("\n")
-            structured = all(re.match(r"^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\|)", l) for l in lines if l.strip())
-            if structured or any(l.strip().startswith("|") for l in lines):
+            lines = logical_lines(block.split("\n"))
+            if any(l.strip().startswith("|") for l in lines):  # tables stay as they are
                 out.append("\n".join(l if l.strip().startswith("|") else self.process_line_light(l) for l in lines))
                 continue
-            head = []
-            while lines and re.match(r"^\s*#{1,6}\s", lines[0]):
-                head.append(self.process_line_light(lines.pop(0)))
-            prose = " ".join(l.strip() for l in lines if l.strip())
-            body = self.process_prose(prose) if prose else ""
-            out.append("\n".join(head + ([body] if body else [])))
+            # Every line is its own unit: headings, list items and paragraphs keep their own line.
+            done = []
+            for l in lines:
+                if STRUCT_LINE.match(l) or is_heading_like(l):
+                    done.append(self.process_line_light(l))
+                else:
+                    done.append(self.process_prose(l.strip()))
+            out.append("\n".join(x for x in done if x.strip()))
         return restore(cleanup("\n\n".join(x for x in out if x.strip())), store) + "\n"
+
+
+STRUCT_LINE = re.compile(r"^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>)")
+
+
+def is_heading_like(line):
+    """A short line with no closing punctuation: a heading pasted without # marks."""
+    t = line.strip().strip("*_")
+    return 0 < len(t.split()) <= 14 and not re.search(r"[.!?:;,]$", t)
+
+
+def logical_lines(lines):
+    """Rejoin hard-wrapped lines (a line without closing punctuation followed by a lowercase start);
+    every other line break is the author's and is kept."""
+    res = []
+    for l in lines:
+        t = l.strip()
+        if not t:
+            continue
+        if (res and not STRUCT_LINE.match(l) and re.match(r"^[a-z(]", t)
+                and not re.search(r"[.!?:;\"”)*_]$", res[-1].strip())):
+            res[-1] = res[-1].rstrip() + " " + t
+        else:
+            res.append(l.rstrip())
+    return res
 
 
 def cleanup(text):
@@ -919,7 +945,7 @@ def _cleanup(s):
 # ---------------------------------------------------------------------------
 # Variant search: build N versions, keep the one that reads most human
 # ---------------------------------------------------------------------------
-def humanize(text, variants=8, seed=None, intensity=1.0):
+def humanize(text, variants=8, seed=None, intensity=0.0):
     base = int(hashlib.md5(text.encode()).hexdigest()[:8], 16) if seed is None else seed
     best = None
     for k in range(max(1, variants)):
@@ -954,7 +980,7 @@ def main():
     ap.add_argument("--variants", type=int, default=8, help="how many versions to try (default 8)")
     ap.add_argument("--seed", type=int, help="fix the starting seed for a reproducible run")
     ap.add_argument("--intensity", type=float, default=None,
-                    help="human-touch density: 0.5 light, 1 normal (default), 1.6 heavy; 0 adds no stock lines")
+                    help="0 (default) adds no lines of its own; 0.5-1.6 adds a few reader check-ins and reactions")
     ap.add_argument("--rewrite", action="store_true",
                     help="first rewrite the structure with Claude (needs `pip install anthropic` and `ant auth login` "
                          "or ANTHROPIC_API_KEY), then run the rules and check every fact survived")
@@ -982,7 +1008,7 @@ def main():
         source, _ = rewrite(text, passes=args.passes, effort=args.effort,
                             log=lambda m: print("  " + m, file=sys.stderr))
     # After a Claude rewrite the voice is already human: the rules only clean up, no stock lines.
-    intensity = args.intensity if args.intensity is not None else (0.0 if args.rewrite else 1.0)
+    intensity = args.intensity if args.intensity is not None else 0.0
     result, h, k = humanize(source, variants=args.variants, seed=args.seed, intensity=intensity)
     if args.rewrite:
         lost = missing_facts(text, result)

@@ -14,12 +14,13 @@ Do NOT rewrite the text yourself first.
      `python3 humanizer.py input.md --rewrite --log` instead. It prints "CHECK THESE" for facts that went missing:
      put each one back.
    - For a harder search: `--variants 16`. For a different take: `--seed N`.
-   - For fewer or more human touches: `--intensity 0.5` or `--intensity 1.6`.
+   - By default the script adds no lines of its own and keeps every line and paragraph break as given.
+     `--intensity 0.5` adds a few reactions ("That's a big number."); use it only if the user asks.
    - To see which sentences sound most AI: `--explain`.
 3. Read `input.humanized.md` as a whole and check:
    - grammar and wording (agreement, capitalization, a/an, fragments, comma splices)
    - meaning unchanged (facts, numbers, names, claims). The guard checks numbers, names and negations, but read anyway.
-   - inserted human lines ("Sound familiar?", "Think about that for a second.", "Why does X matter? Because…") fit
+   - structure: every heading, list item and paragraph is still on its own line, in the same place
    - the AI-likeness score. If it's still high, the remaining issue is usually structure (long colon lists, the same
      sentence shape repeated). Point those sentences out to the user rather than rewriting the piece.
 4. If something is wrong, make only the minimal fix to that spot. Don't restyle the rest.
