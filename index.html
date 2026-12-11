@@ -65,6 +65,10 @@ textarea{width:100%;flex:1;min-height:560px;resize:vertical;font:16px/1.6 Inter,
 #out ins{text-decoration:none}
 .empty{color:var(--mute)}
 .note{color:var(--mute);font-size:13px;margin:8px 0 0}
+.claude{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;margin:0 0 8px;border:1px solid var(--rule);border-radius:8px;background:var(--paper)}
+.claude input[type=password]{font:15px Inter,system-ui,sans-serif;min-height:44px;flex:1 1 260px;max-width:420px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:0 12px}
+.claude .note{margin:0;flex-basis:100%}
+.warn{color:light-dark(#9a3412,#fdba74);font-size:14px;margin:8px 0 0}
 .lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:28px}
 .lower h2{font:600 20px/1.2 Spectral,Georgia,serif;margin:0 0 10px}
 table{border-collapse:collapse;width:100%;font-size:15px}
@@ -121,6 +125,12 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
     <button id="copy" type="button">Copy result</button>
   </div>
 
+  <div class="claude">
+    <label class="chk"><input type="checkbox" id="useClaude"> Rewrite with Claude first (strongest against AI detectors)</label>
+    <input type="password" id="apiKey" placeholder="Anthropic API key (sk-ant-…)" autocomplete="off" spellcheck="false" aria-label="Anthropic API key">
+    <p class="note">Claude rewrites the sentence structure, then the rules clean up and every number, link and name is checked against your draft. Your key is kept only in this browser and sent only to Anthropic. A post costs a few cents. Get a key at console.anthropic.com.</p>
+  </div>
+
   <section class="pages">
     <div class="page">
       <div class="ph"><h2>Draft</h2><span id="inWords">0 words</span></div>
@@ -143,6 +153,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
         <tbody id="metrics"></tbody>
       </table></div>
       <p class="note" id="pickNote"></p>
+      <p class="warn" id="lostNote" hidden></p>
       <p class="note">The detector was trained for this tool (AUC 0.994 on held-out text). It is not GPTZero, Originality or Turnitin, so a low score here is a strong sign, not a guarantee.</p>
     </div>
     <div>
@@ -186,12 +197,19 @@ const BRIDGE = `
 import sys, json
 sys.path.insert(0, "/engine")
 import humanizer as H
+import rewrite as R
 
-def run(text, variants, intensity, seed):
+def run(text, variants, intensity, seed, orig):
     out, h, k = H.humanize(text, variants=int(variants), seed=None if seed < 0 else int(seed), intensity=float(intensity))
-    worst = [[round(w, 1), s] for w, s in H.sentence_ai_scores(text)[:5] if w > 0]
-    return json.dumps({"out": out, "before": H.score(text), "after": H.score(out), "log": h.log,
-                       "variant": k, "reverts": h.reverts, "worst": worst})
+    worst = [[round(w, 1), s] for w, s in H.sentence_ai_scores(orig)[:5] if w > 0]
+    lost = R.missing_facts(orig, out) if orig != text else []
+    return json.dumps({"out": out, "before": H.score(orig), "after": H.score(out), "log": h.log,
+                       "variant": k, "reverts": h.reverts, "worst": worst, "lost": lost})
+
+def rw_first(t): return R.first_message(t)
+def rw_problems(o, t): return R.find_problems(o, t)
+def rw_system(): return R.system_prompt()
+rw_model = R.MODEL
 `;
 
 const $ = id => document.getElementById(id);
@@ -199,6 +217,43 @@ const draft = $("draft"), out = $("out");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const words = s => s.split(/\s+/).filter(Boolean);
 let py = null, runFn = null, variant = 0, result = "", busy = false;
+const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.20.0/+esm";
+const KEY_STORE = "blog-humanizer-anthropic-key";
+let Anthropic = null, cached = {draft: null, out: null};
+try { $("apiKey").value = localStorage.getItem(KEY_STORE) || ""; $("useClaude").checked = !!$("apiKey").value; } catch (e) {}
+
+// Claude pass: rewrite the structure, then one revision if facts went missing or sentences still read as AI.
+// The prompt and the checks live in rewrite.py, shared with the command line.
+async function claudeRewrite(text, key){
+  if (!Anthropic) Anthropic = (await import(SDK_URL)).default;
+  const client = new Anthropic({apiKey: key, dangerouslyAllowBrowser: true});
+  const messages = [{role: "user", content: py.globals.get("rw_first")(text)}];
+  let out = "";
+  for (let pass = 0; pass < 2; pass++) {
+    setStatus(pass ? "Claude is fixing what's left (about a minute)…" : "Claude is rewriting (about a minute)…", "busy");
+    let msg;
+    try {
+      msg = await client.beta.messages.stream({
+        model: py.globals.get("rw_model"), max_tokens: 64000, system: py.globals.get("rw_system")(), messages,
+        output_config: {effort: "high"}, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+      }).finalMessage();
+    } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError) throw new Error("Anthropic didn't accept that API key.");
+      if (e instanceof Anthropic.PermissionDeniedError) throw new Error("This API key can't use Claude Opus 5.5.");
+      if (e instanceof Anthropic.RateLimitError) throw new Error("Anthropic rate limit hit. Wait a minute and try again.");
+      if (e instanceof Anthropic.APIConnectionError) throw new Error("Couldn't reach Anthropic. Check your connection.");
+      if (e instanceof Anthropic.APIError) throw new Error("Anthropic error " + e.status + ": " + e.message);
+      throw e;
+    }
+    if (msg.stop_reason === "refusal") throw new Error("Claude declined to rewrite this draft.");
+    if (msg.stop_reason === "max_tokens") throw new Error("The draft is too long for one rewrite. Split it into parts.");
+    out = msg.content.filter(b => b.type === "text").map(b => b.text).join("").trim();
+    const ask = pass === 0 ? py.globals.get("rw_problems")(text, out) : "";
+    if (!ask) break;
+    messages.push({role: "assistant", content: msg.content}, {role: "user", content: ask});
+  }
+  return out;
+}
 const KEY = "blog-humanizer-draft";
 let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
 draft.value = saved && saved.trim() ? saved : SAMPLE;
@@ -244,11 +299,14 @@ function show(r, text){
   $("pickNote").textContent = "Kept version " + (r.variant + 1) + " of " + $("variants").value + ". Sentences sent to a safer pass by the guard: " + r.reverts + ".";
   $("worst").innerHTML = r.worst.length ? r.worst.map(([w, s]) => "<li><b>" + esc(w) + "</b><span>" + esc(s.length > 180 ? s.slice(0, 180) + "…" : s) + "</span></li>").join("")
     : '<li><b>–</b><span>No AI-heavy sentences found.</span></li>';
+  $("lostNote").hidden = !r.lost.length;
+  $("lostNote").textContent = r.lost.length ? "Check these: they're in your draft but not in the result. Put them back if they matter: " + r.lost.join(", ") : "";
   $("log").innerHTML = r.log.map(x => "<li>" + esc(x) + "</li>").join("");
   $("logSum").textContent = "Every change (" + r.log.length + ")";
 }
 
-async function go(seed){
+// mode: "auto" never starts a paid Claude call (page load, option changes); "run" does when needed; "fresh" always.
+async function go(seed, mode){
   const text = draft.value;
   try { localStorage.setItem(KEY, text); } catch (e) {}
   sampleShown();
@@ -257,8 +315,24 @@ async function go(seed){
   if (!text.trim()) { out.innerHTML = '<p class="empty">Paste a draft on the left, then press Humanize.</p>'; result = ""; return; }
   busy = true; $("run").disabled = $("again").disabled = true; setStatus("Working…", "busy");
   await new Promise(r => setTimeout(r, 20));
-  try { show(JSON.parse(runFn(text, +$("variants").value, +$("intensity").value, seed)), text); setStatus("Ready", "ready"); }
-  catch (e) { out.innerHTML = '<p class="empty">Something went wrong while rewriting this text. Try a shorter piece.</p>'; setStatus("Error", ""); console.error(e); }
+  const key = $("apiKey").value.trim();
+  const claude = $("useClaude").checked && key && (mode !== "auto" || cached.draft === text);
+  try {
+    let source = text, intensity = +$("intensity").value;
+    if (claude) {
+      if (mode === "fresh" || cached.draft !== text) cached = {draft: text, out: await claudeRewrite(text, key)};
+      source = cached.out;
+      intensity = 0;  // Claude already wrote the human voice: the rules only clean up, no stock lines.
+      setStatus("Checking facts and cleaning up…", "busy");
+      await new Promise(r => setTimeout(r, 20));
+    }
+    show(JSON.parse(runFn(source, +$("variants").value, intensity, seed, text)), text);
+    setStatus("Ready", "ready");
+  } catch (e) {
+    console.error(e);
+    out.innerHTML = '<p class="empty">' + esc(claude && e.message ? e.message : "Something went wrong while rewriting this text. Try a shorter piece.") + "</p>";
+    setStatus("Error", "");
+  }
   busy = false; $("run").disabled = $("again").disabled = false;
 }
 
@@ -269,12 +343,12 @@ async function boot(){
     py = await loadPyodide({indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"});
     setStatus("Loading 3,695-word lexicon and detector (step 2 of 3)…", "busy");
     // GitHub Pages serves the repo files as they are; the claude.ai copy serves them under engine/.
-    const SETS = [["humanizer.py", "data/ai_lexicon.json", "data/detector.json"],
-                  ["engine/humanizer.txt", "engine/data/ai_lexicon.json", "engine/data/detector.json"]];
-    let src, lex, det, lastErr;
+    const SETS = [["humanizer.py", "data/ai_lexicon.json", "data/detector.json", "rewrite.py"],
+                  ["engine/humanizer.txt", "engine/data/ai_lexicon.json", "engine/data/detector.json", "engine/rewrite.txt"]];
+    let src, lex, det, rw, lastErr;
     for (const set of SETS) {
       try {
-        [src, lex, det] = await Promise.all(set.map(async p => {
+        [src, lex, det, rw] = await Promise.all(set.map(async p => {
           const r = await fetch(p); if (!r.ok) throw new Error(p + " " + r.status); return r.text(); }));
         break;
       } catch (e) { lastErr = e; src = null; }
@@ -284,12 +358,13 @@ async function boot(){
     py.FS.writeFile("/engine/humanizer.py", src);
     py.FS.writeFile("/engine/data/ai_lexicon.json", lex);
     py.FS.writeFile("/engine/data/detector.json", det);
+    py.FS.writeFile("/engine/rewrite.py", rw);
     setStatus("Starting engine (step 3 of 3)…", "busy");
     py.runPython(BRIDGE);
     runFn = py.globals.get("run");
     setStatus("Ready", "ready");
     $("run").disabled = $("again").disabled = false;
-    go(-1);
+    go(-1, "auto");
   } catch (e) {
     console.error(e);
     setStatus("Engine failed to load", "");
@@ -297,13 +372,14 @@ async function boot(){
   }
 }
 
-$("run").addEventListener("click", () => { variant = 0; go(-1); });
-$("again").addEventListener("click", () => { variant++; go(1000 + variant * 7919); toast("New variation"); });
-$("intensity").addEventListener("change", () => go(variant ? 1000 + variant * 7919 : -1));
-$("variants").addEventListener("change", () => go(variant ? 1000 + variant * 7919 : -1));
+$("run").addEventListener("click", () => { variant = 0; go(-1, "run"); });
+$("again").addEventListener("click", () => { variant++; go(1000 + variant * 7919, "fresh"); toast("New variation"); });
+$("apiKey").addEventListener("change", e => { const v = e.target.value.trim(); try { v ? localStorage.setItem(KEY_STORE, v) : localStorage.removeItem(KEY_STORE); } catch (err) {} if (v) $("useClaude").checked = true; });
+$("intensity").addEventListener("change", () => go(variant ? 1000 + variant * 7919 : -1, "auto"));
+$("variants").addEventListener("change", () => go(variant ? 1000 + variant * 7919 : -1, "auto"));
 $("marks").addEventListener("change", e => out.classList.toggle("marks", e.target.checked));
 $("clear").addEventListener("click", () => { draft.value = ""; sampleShown(); $("inWords").textContent = "0 words"; try { localStorage.setItem(KEY, ""); } catch (e) {} draft.focus(); });
-draft.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); variant = 0; go(-1); } });
+draft.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); variant = 0; go(-1, "run"); } });
 draft.addEventListener("input", () => { $("inWords").textContent = words(draft.value).length + " words"; sampleShown(); try { localStorage.setItem(KEY, draft.value); } catch (e) {} });
 $("copy").addEventListener("click", async () => {
   if (!result) return toast("Nothing to copy yet");

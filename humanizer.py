@@ -953,7 +953,14 @@ def main():
     ap.add_argument("-o", "--output", help="output file (default <input>.humanized.md; '-' for stdout)")
     ap.add_argument("--variants", type=int, default=8, help="how many versions to try (default 8)")
     ap.add_argument("--seed", type=int, help="fix the starting seed for a reproducible run")
-    ap.add_argument("--intensity", type=float, default=1.0, help="human-touch density: 0.5 light, 1 normal, 1.6 heavy")
+    ap.add_argument("--intensity", type=float, default=None,
+                    help="human-touch density: 0.5 light, 1 normal (default), 1.6 heavy; 0 adds no stock lines")
+    ap.add_argument("--rewrite", action="store_true",
+                    help="first rewrite the structure with Claude (needs `pip install anthropic` and `ant auth login` "
+                         "or ANTHROPIC_API_KEY), then run the rules and check every fact survived")
+    ap.add_argument("--passes", type=int, default=2, help="with --rewrite: max Claude passes (default 2)")
+    ap.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"],
+                    help="with --rewrite: how hard Claude works (default high)")
     ap.add_argument("--score-only", action="store_true", help="only print the AI-likeness report")
     ap.add_argument("--explain", action="store_true", help="list the most AI-sounding sentences of the input")
     ap.add_argument("--log", action="store_true", help="print every change made")
@@ -968,7 +975,17 @@ def main():
     if args.score_only:
         print(report(before, before), file=sys.stderr)
         return
-    result, h, k = humanize(text, variants=args.variants, seed=args.seed, intensity=args.intensity)
+    source, lost = text, []
+    if args.rewrite:
+        from rewrite import rewrite, missing_facts
+        print("Rewriting with Claude...", file=sys.stderr)
+        source, _ = rewrite(text, passes=args.passes, effort=args.effort,
+                            log=lambda m: print("  " + m, file=sys.stderr))
+    # After a Claude rewrite the voice is already human: the rules only clean up, no stock lines.
+    intensity = args.intensity if args.intensity is not None else (0.0 if args.rewrite else 1.0)
+    result, h, k = humanize(source, variants=args.variants, seed=args.seed, intensity=intensity)
+    if args.rewrite:
+        lost = missing_facts(text, result)
     after = score(result)
     if args.output == "-" or (args.input == "-" and not args.output):
         sys.stdout.write(result)
@@ -980,6 +997,10 @@ def main():
     if args.log:
         print("\n".join("  - " + l for l in h.log), file=sys.stderr)
     print(report(before, after, k, args.variants, h.reverts), file=sys.stderr)
+    if lost:
+        print("\nCHECK THESE: in the draft but not in the result (put them back if they matter):", file=sys.stderr)
+        for x in lost:
+            print("  - " + x, file=sys.stderr)
 
 
 if __name__ == "__main__":

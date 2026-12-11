@@ -9,6 +9,10 @@ Do NOT rewrite the text yourself first.
    python3 humanizer.py input.md --log
    ```
    The output goes to `input.humanized.md`, and the before/after report prints at the end.
+   - If the user's drafts must pass AI detectors (GPTZero, Originality.ai, ZeroGPT, Copyleaks) and an Anthropic key
+     is available (`ANTHROPIC_API_KEY` set, or `ant auth status` shows an active credential), run
+     `python3 humanizer.py input.md --rewrite --log` instead. It prints "CHECK THESE" for facts that went missing:
+     put each one back.
    - For a harder search: `--variants 16`. For a different take: `--seed N`.
    - For fewer or more human touches: `--intensity 0.5` or `--intensity 1.6`.
    - To see which sentences sound most AI: `--explain`.

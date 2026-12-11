@@ -9,6 +9,25 @@ links and negations survive. It builds several variants and keeps the one its tr
 
 **Web app:** https://shadul458.github.io/blog-humanizer/ (paste a draft, click Humanize; nothing to install).
 
+## Strongest mode: Claude rewrite (`--rewrite`)
+
+The rules swap words, but detectors like GPTZero, Originality.ai, ZeroGPT and Copyleaks mostly measure sentence
+structure. `--rewrite` first has Claude rewrite the structure under a strict brief (`rewrite.py`): uneven sentence
+and paragraph lengths, plain words, no AI patterns, no invented facts. It then revises once if a number, link or name
+went missing or sentences still read as AI, runs the rules as a cleanup, and lists anything from your draft that
+didn't survive. It costs a few cents per post.
+
+```bash
+pip install anthropic
+ant auth login                                # or: export ANTHROPIC_API_KEY=sk-ant-...
+python3 humanizer.py draft.md --rewrite
+```
+
+In the web app, tick **Rewrite with Claude first** and paste your API key (it stays in your browser).
+No tool can guarantee a "human" verdict from every detector. Read the result before publishing.
+
+## Rules only (free, offline)
+
 ```bash
 python3 humanizer.py draft.md                 # writes draft.humanized.md and prints a before/after report
 python3 humanizer.py draft.md --log           # also list every change
@@ -16,12 +35,14 @@ python3 humanizer.py draft.md --explain       # show the most AI-sounding senten
 python3 humanizer.py draft.md --variants 16   # search harder for the most human version
 python3 humanizer.py draft.md --score-only    # just score a text
 cat draft.md | python3 humanizer.py -         # stdin -> stdout
-python3 -m unittest discover tests            # 22 regression tests
+python3 humanizer.py draft.md --rewrite --passes 3 --effort xhigh   # Claude rewrite, more revision
+python3 -m unittest discover tests            # 28 tests (the rewrite tests use a stand-in, no API calls)
 ```
 
 | File | What it is |
 |---|---|
 | `humanizer.py` | The engine and command line |
+| `rewrite.py` | The Claude rewrite pass: the style brief, the fact check and the revision loop |
 | `data/ai_lexicon.json` | 3,695 AI-overused words, weighted by how much more often AI uses them than people do |
 | `data/detector.json` | Style-based AI-text detector (AUC 0.994 on held-out text) |
 | `tools/` | Scripts that rebuild the lexicon and detector and evaluate the humanizer |
