@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blog humanizer</title>
+<meta name="claude:search" content="A tool that rewrites AI-sounding blog drafts into plain, human-sounding B2B prose. Paste a draft on the left, press Humanize, and read the rewritten text on the right with every change highlighted, plus a before and after AI-likeness score. Works like a proofreader's marked-up copy or a text rewriter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a calm editing desk tool
+   IDEA an editor's proof: the draft beside the marked-up clean copy, changes inked in blue
+   PICTURE the two facing pages themselves, with the score figure as the one large number
+   COLOUR white paper, ink #14110f, ultramarine #1d2bd8 for edits, cool grey rules; night #0d0e18
+   TYPE Spectral 500 titles + Inter text
+   LAYOUT laptop: title row with score at right, two facing columns, metrics and log below; phone: title, score, draft, controls, result */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ebe9f3);--mute:light-dark(#5d5a63,#a3a1b3);--rule:light-dark(#dcdde3,#2a2c3d);--paper:light-dark(#f6f7f9,#151726);--blue:light-dark(#1d2bd8,#8e99ff);--tint:light-dark(#e4e7ff,#232a66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end;border-bottom:1px solid var(--rule);padding-bottom:18px}
+h1{font:500 clamp(32px,4.4vw,46px)/1.05 Spectral,Georgia,serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0;color:var(--mute);max-width:62ch}
+.score{text-align:right}
+.big{font:600 clamp(40px,6vw,64px)/1 Spectral,Georgia,serif;white-space:nowrap;letter-spacing:-.02em}
+.big .from{color:var(--mute);font-weight:500}
+.big .to{color:var(--blue)}
+.score small{display:block;color:var(--mute);font-size:13px;margin-top:6px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:16px 0}
+button,select{font:500 16px Inter,system-ui,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:0 16px;cursor:pointer}
+button:hover,select:hover{border-color:var(--mute)}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.go{background:var(--blue);border-color:var(--blue);color:#fff}
+:root[data-theme=dark] button.go{color:#0d0e18}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.go{color:#0d0e18}}
+button:active{transform:translateY(1px)}
+label.chk{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer;white-space:nowrap}
+label.chk input{width:18px;height:18px;accent-color:var(--blue)}
+.sp{flex:1}
+.kbd{color:var(--mute);font-size:13px}
+.pages{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.page{display:flex;flex-direction:column}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+.ph h2{font:600 20px/1.2 Spectral,Georgia,serif;margin:0}
+.ph span{color:var(--mute);font-size:13px;white-space:nowrap}
+textarea{width:100%;flex:1;min-height:560px;resize:vertical;font:16px/1.6 Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:18px}
+#out{flex:1;min-height:560px;max-height:78vh;overflow:auto;border:1px solid var(--rule);border-radius:10px;padding:18px 20px;background:var(--bg);line-height:1.65}
+#out p{margin:0 0 14px}
+#out h3{font:600 22px/1.2 Spectral,Georgia,serif;margin:18px 0 10px}
+#out h3.h1{font-size:28px;margin-top:0}
+#out .li{margin:0 0 6px;padding-left:18px;text-indent:-14px}
+#out pre{background:var(--paper);padding:12px;border-radius:8px;overflow-x:auto;font-size:14px}
+#out.marks ins{text-decoration:none;background:var(--tint);color:var(--blue);border-radius:3px;box-shadow:0 0 0 1px var(--tint)}
+#out ins{text-decoration:none}
+.empty{color:var(--mute)}
+.note{color:var(--mute);font-size:13px;margin:8px 0 0}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:28px}
+.lower h2{font:600 20px/1.2 Spectral,Georgia,serif;margin:0 0 10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 6px;border-bottom:1px solid var(--rule);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.better{color:var(--blue);font-weight:600}
+details{border:1px solid var(--rule);border-radius:10px;padding:0 16px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+#log{margin:0 0 14px;padding-left:18px;max-height:340px;overflow:auto;font-size:14px;color:var(--mute)}
+#log li{margin-bottom:3px}
+.how{margin:0;padding-left:18px;color:var(--mute);font-size:15px}
+.how li{margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.pages{grid-template-columns:minmax(0,1fr)}textarea,#out{min-height:320px}#out{max-height:none}.top{grid-template-columns:minmax(0,1fr)}.score{text-align:left}.kbd{display:none}}
+</style>
+</head>
+<body>
+<main class="band"><div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Blog humanizer</h1>
+      <p class="lede">Paste an AI-written draft. The rules cut filler, swap AI words for plain ones, add contractions and spoken transitions, vary the rhythm, and add a human line where it fits.</p>
+    </div>
+    <div class="score" aria-live="polite">
+      <div class="big"><span class="from" id="sFrom">–</span> → <span class="to" id="sTo">–</span></div>
+      <small>AI-likeness score, before → after. Lower reads more human.</small>
+    </div>
+  </header>
+
+  <div class="bar">
+    <button class="go" id="run" type="button">Humanize</button>
+    <button id="again" type="button">Another version</button>
+    <select id="intensity" aria-label="Human touches">
+      <option value="0.5">Light touches</option>
+      <option value="1" selected>Normal touches</option>
+      <option value="1.6">Heavy touches</option>
+    </select>
+    <label class="chk"><input type="checkbox" id="marks" checked> Show changes</label>
+    <span class="sp"></span>
+    <span class="kbd">Ctrl + Enter to run</span>
+    <button id="copy" type="button">Copy result</button>
+  </div>
+
+  <section class="pages">
+    <div class="page">
+      <div class="ph"><h2>Draft</h2><span id="inWords">0 words</span></div>
+      <textarea id="draft" spellcheck="true" aria-label="Draft text"></textarea>
+      <p class="note" id="sampleNote">This is a sample draft. Replace it with your own; Markdown headings and bullets are kept.</p>
+      <p class="note"><button id="clear" type="button">Clear draft</button></p>
+    </div>
+    <div class="page">
+      <div class="ph"><h2>Humanized</h2><span id="outWords">0 words</span></div>
+      <div id="out" class="marks" tabindex="0" aria-label="Humanized text"></div>
+      <p class="note">Blue marks new or changed words. Read it once before you publish: rules can't catch every grammar slip.</p>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div>
+      <h2>What changed in the numbers</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Metric</th><th>Before</th><th>After</th></tr></thead>
+        <tbody id="metrics"></tbody>
+      </table></div>
+      <p class="note">The score counts the patterns this tool fixes. It is not a verdict from any AI detector.</p>
+    </div>
+    <div>
+      <h2>What the rules do</h2>
+      <ol class="how">
+        <li>Cut filler like "It's important to note that" and "In today's fast-paced world".</li>
+        <li>Swap AI words: leverage → use, robust → solid, seamless → smooth.</li>
+        <li>Swap stiff transitions: Furthermore → Plus, Therefore → So, In conclusion → Bottom line?</li>
+        <li>Use contractions and drop em dashes and semicolons.</li>
+        <li>Split long sentences and long paragraphs so the rhythm varies.</li>
+        <li>Add a human line only where context fits: "Here's the catch:", "Sound familiar?", "Why does X matter? Because…"</li>
+      </ol>
+      <details style="margin-top:14px"><summary id="logSum">Every change (0)</summary><ol id="log"></ol></details>
+    </div>
+  </section>
+</div></main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+// ---------------- rules (ported from humanizer.py) ----------------
+const DELETE_PATTERNS = [
+  "In today['’]s (?:[\\w-]+ ){0,4}(?:world|landscape|age|era|environment|economy|market|climate),\\s*",
+  "In an? (?:[\\w-]+ ){0,3}(?:world|landscape|age|era) (?:where|of) [^,]{0,60},\\s*",
+  "It(?: is|['’]s) (?:important|worth|crucial|essential|key|vital) to (?:note|remember|mention|highlight|recognize|understand|point out) that\\s+",
+  "It(?: is|['’]s) (?:important|worth|crucial|essential) to (?:note|remember|mention|highlight)(?:,)?\\s+",
+  "It goes without saying that\\s+", "Needless to say,\\s*", "It should be noted that\\s+",
+  "Notably,\\s*", "Interestingly,\\s*", "Indeed,\\s*", "Essentially,\\s*",
+  "(?:Simply put|Put simply),\\s*(?=\\w)", "As (?:we|you) can see,\\s*", "As mentioned (?:earlier|above|before),\\s*"
+];
+const WHO = "(you|users|teams|companies|businesses|marketers|us|them|people|customers|reps|sellers)";
+const PHRASE_SWAPS = [
+  ["In the (?:ever[- ]evolving|rapidly evolving|ever[- ]changing|fast[- ]paced|dynamic|modern) (?:world|landscape|realm|space) of", "In"],
+  ["In this (?:article|blog post|blog|post|guide), we will (?:explore|discuss|delve into|examine|look at|dive into|cover)", "In this post, we'll walk through"],
+  ["In this (?:article|blog post|blog|post|guide), (?:we|I) (?:explore|discuss|examine)", "In this post, we'll walk through"],
+  ["This (?:article|blog post|guide) will (?:explore|discuss|examine|delve into)", "This post walks through"],
+  ["Let(?: us|['’]s) (?:delve|dive) (?:deeper )?into", "Let's dig into"],
+  ["Let(?: us|['’]s) take a (?:closer )?look at", "Let's look at"],
+  ["Let us explore", "Let's look at"],
+  ["delve(?:s)? (?:deeper )?into", "dig into"], ["delving into", "digging into"],
+  ["leverag(?:e|ing)(?= (?:the|your|our|their|this|these|those|its|it|them|AI|data|existing|a|an|tools|technology|automation)\\b)", null],
+  ["utiliz(?:e|es|ed|ing)|utilis(?:e|es|ed|ing)", null], ["utilization|utilisation", "use"],
+  ["harness(?:es|ed|ing)?(?= (?:the|your|its|this|these|AI|data)\\b)", null],
+  ["enhanc(?:e|es|ed|ing)", null], ["foster(?:s|ed|ing)?", null], ["facilitat(?:e|es|ed|ing)", null],
+  ["empower(?:s|ing)?(?= \\w+ to\\b)", null], ["ensur(?:e|es|ed|ing)(?: that)?", null],
+  ["commenc(?:e|es|ed|ing)", null], ["assist(?:s|ed|ing)?(?= (?:you|with|in|them|teams|users|customers)\\b)", null],
+  ["demonstrat(?:e|es|ing)\\b", null], ["showcas(?:e|es|ing)\\b", null], ["embark(?:s|ed|ing)? on", null],
+  ["elevat(?:e|es|ing)(?= (?:your|the|their|our|its)\\b)", null], ["revolutioniz(?:e|es|ing)", null],
+  ["unlock(?:s|ing)? the (?:full |true )?(?:potential|power|value) of", "get the most out of"],
+  ["navigat(?:e|ing) the complexities of", "deal with"],
+  ["(?:plays?|playing) an? (?:crucial|vital|key|pivotal|significant|important|critical|central) role in", "is a big part of"],
+  ["(?:allows|enables) " + WHO + " to\\b", "lets $1"], ["(?:allow|enable) " + WHO + " to\\b", "let $1"],
+  ["boasts", "has"], ["robust", ["solid", "strong"]], ["seamlessly", "smoothly"], ["seamless", ["smooth", "easy"]],
+  ["cutting[- ]edge", ["modern", "new"]], ["state[- ]of[- ]the[- ]art", "modern"], ["game[- ]chang(?:er|ing)", ["big deal", "huge"]],
+  ["comprehensive", ["complete", "full"]], ["meticulous(?=\\b)", "careful"], ["meticulously", "carefully"],
+  ["pivotal", "key"], ["paramount", "critical"], ["multifaceted", "complex"], ["intricate", "complex"],
+  ["ever[- ]evolving", "always-changing"], ["holistic", "big-picture"], ["synergy", "teamwork"], ["synergies", "wins"],
+  ["tapestry", "mix"], ["realm", "world"], ["(digital|marketing|business|SaaS|B2B|tech|technology|sales|AI) landscape", "$1 world"],
+  ["a testament to", "proof of"], ["endeavou?rs?", "efforts"], ["optimal", "best"], ["invaluable", "really useful"],
+  ["(?:a )?myriad (?:of )?", "tons of "], ["a plethora of", "a ton of"],
+  ["a (?:wide|diverse|broad) (?:range|variety|array) of", ["all kinds of", "lots of"]], ["an array of", "a bunch of"],
+  ["numerous", "many"], ["the majority of", "most"], ["individuals", "people"], ["approximately", ["about", "roughly"]],
+  ["additional", ["extra", "more"]], ["subsequently", "then"], ["in order to", "to"], ["prior to", "before"],
+  ["due to the fact that", "because"], ["in the event that", "if"], ["at this point in time", "right now"],
+  ["with (?:regard|respect) to|in regards? to", "about"], ["in today['’]s (?:digital )?(?:age|era)", "today"], ["very unique", "unique"],
+  ["(?:several|numerous|multiple|various) (ways|reasons|benefits|strategies|tips|steps|factors|options)", "a few $1"],
+  ["one of the most (important|crucial|critical|essential|significant)", "one of the biggest"],
+  ["is (?:essential|crucial|vital|paramount) for", "matters for"],
+  ["It(?: is|['’]s) (?:crucial|essential|vital|imperative) (?:for (?:you|businesses|teams|companies|marketers) )?to", "You need to"],
+  ["one should", "you should"], ["one can", "you can"], ["it is recommended (?:that you|to)", "you'll want to"]
+];
+const VERB_MAP = {leverage:"use",leveraging:"using",utilize:"use",utilizes:"uses",utilized:"used",utilizing:"using",utilise:"use",utilises:"uses",utilised:"used",utilising:"using",harness:"use",harnesses:"uses",harnessed:"used",harnessing:"using",enhance:"improve",enhances:"improves",enhanced:"improved",enhancing:"improving",foster:"build",fosters:"builds",fostered:"built",fostering:"building",facilitate:"support",facilitates:"supports",facilitated:"supported",facilitating:"supporting",empower:"help",empowers:"helps",empowering:"helping",ensure:"make sure",ensures:"makes sure",ensured:"made sure",ensuring:"making sure",commence:"start",commences:"starts",commenced:"started",commencing:"starting",assist:"help",assists:"helps",assisted:"helped",assisting:"helping",demonstrate:"show",demonstrates:"shows",demonstrating:"showing",showcase:"show",showcases:"shows",showcasing:"showing","embark on":"start","embarks on":"starts","embarked on":"started","embarking on":"starting",elevate:"level up",elevates:"levels up",elevating:"leveling up",revolutionize:"change",revolutionizes:"changes",revolutionizing:"changing"};
+const TRANSITIONS = [
+  ["(?:Furthermore|Moreover|Additionally|In addition|What is more),\\s*", ["Plus, ", "On top of that, ", "And ", "Also, "]],
+  ["(?:Consequently|Therefore|Thus|Hence|Accordingly),\\s*", ["So ", "So, "]],
+  ["(?:Nevertheless|Nonetheless|Notwithstanding),\\s*", ["Still, ", "Even so, "]],
+  ["However,\\s*", ["But ", "But ", "That said, "]],
+  ["(?:Ultimately|In the final analysis),\\s*", ["In the end, ", "At the end of the day, "]],
+  ["(?:In conclusion|To conclude|In summary|To summarize|To sum up|In essence),\\s*", ["Bottom line? ", "The takeaway? ", "So, "]],
+  ["Overall,\\s*", ["All in all, ", "Overall, "]], ["Importantly,\\s*", ["Here's the key part: "]],
+  ["(?:The truth|The reality|The fact of the matter) is(?: that)?,?\\s*", ["Here's the thing: ", "Truth is, "]],
+  ["In reality,\\s*", ["In practice, ", "In real life, "]], ["This means(?: that)?\\s+", ["In other words, ", "That means "]],
+  ["This is because\\s+", ["That's because ", "Why? Because "]], ["This is why\\s+", ["That's why "]],
+  ["As a result,\\s*", ["The result? ", "So ", "As a result, "]],
+  ["For (?:example|instance),\\s*", ["For example, ", "Here's an example: ", "Take this: "]],
+  ["The key is to\\s+", ["The trick is to "]], ["The key takeaway (?:here )?is(?: that)?\\s+", ["The big takeaway? "]],
+  ["First and foremost,\\s*", ["First, "]], ["Last but not least,\\s*", ["Finally, "]], ["Similarly,\\s*", ["Same goes here: ", "Similarly, "]]
+].map(([p, o]) => [new RegExp("^(?:" + p + ")"), o]);
+const STAT_REACTIONS = ["Let that sink in.", "That's a big number.", "Think about that for a second."];
+const COMMON = new Set("a an the this that these those it its they them their there here we our you your i me my he she his her what when where why how which who most many some all any each every no not one two three few more less much other another such so but and or if then once while because since although though as at by for from in into of on onto to with without about after before during over under up down out companies businesses teams marketers sales customers users people buyers leaders brands founders reps sellers managers agencies organizations data content email".split(" "));
+const SUBJ = new Set("it this that they we you i he she these those there the most many some our your their its each every no people teams companies customers buyers users".split(" "));
+const ABBR = ["e.g.", "i.e.", "etc.", "vs.", "Mr.", "Mrs.", "Ms.", "Dr.", "Inc.", "Ltd.", "Co.", "U.S.", "St.", "No.", "approx."];
+
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const words = s => s.split(/\s+/).filter(Boolean);
+const matchCase = (src, r) => !r ? r : (src.length > 1 && src === src.toUpperCase() && src !== src.toLowerCase()) ? r.toUpperCase() : /^[A-Z]/.test(src) ? r[0].toUpperCase() + r.slice(1) : r;
+const capFirst = s => s.replace(/[A-Za-z]/, c => c.toUpperCase());
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rngFrom(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+function lowerFirst(s, full){
+  const m = s.match(/^(\W*)([A-Za-z][\w'’-]*)([\s\S]*)$/);
+  if (!m) return s;
+  const [, pre, w, rest] = m;
+  if (w === "I" || /^I['’]/.test(w)) return s;
+  if ((w.match(/[A-Z]/g) || []).length > 1) return s;
+  const low = w.toLowerCase();
+  if (COMMON.has(low)) return pre + low + rest;
+  const body = full.replace(/^\s*#.*$/gm, "");
+  if (new RegExp("[a-z,;:][ \\t]+" + reEsc(w) + "\\b").test(body)) return s;
+  return pre + low + rest;
+}
+
+class Humanizer {
+  constructor(text, seed, intensity){
+    this.text = text;
+    this.apos = (text.match(/’/g)||[]).length > (text.match(/'/g)||[]).length ? "’" : "'";
+    this.rng = rngFrom(seed);
+    this.budget = Math.max(1, Math.floor(words(text).length / 110 * intensity));
+    this.used = new Set(); this.picked = new Set(); this.log = [];
+  }
+  pick(o){ if (typeof o === "string") return o; const f = o.filter(x => !this.picked.has(x)); const c = (f.length ? f : o)[Math.floor(this.rng() * (f.length ? f : o).length)]; this.picked.add(c); return c; }
+  a(s){ return s.replace(/'/g, this.apos); }
+  del(s){ for (const p of DELETE_PATTERNS) s = s.replace(new RegExp("(?<![\\w-])" + p, "gi"), m => { this.log.push("cut: " + m.trim()); return ""; }); return s; }
+  swap(s){
+    for (const [p, rep] of PHRASE_SWAPS) {
+      const rx = new RegExp("\\b" + p + (/[) ]$/.test(p) ? "" : "\\b"), "gi");
+      s = s.replace(rx, (...g) => {
+        const src = g[0]; let nw;
+        if (rep === null) { nw = VERB_MAP[src.toLowerCase().replace(/ that$/, "")]; if (!nw) return src; }
+        else if (typeof rep === "string" && rep.includes("$1")) nw = rep.replace("$1", g[1]);
+        else nw = this.a(this.pick(rep));
+        this.log.push("swap: " + src + " → " + nw);
+        return matchCase(src, nw);
+      });
+    }
+    return s;
+  }
+  contract(s){
+    const A = this.apos, nb = "(?!\\s*[.,;:!?)\"”—-])", p = () => this.rng() < 0.9;
+    const neg = (m, w) => { if (!p()) return m; const l = w.toLowerCase(); if (l === "will") return matchCase(w, "won" + A + "t"); if (l === "can" || l === "cannot") return matchCase(w, "can" + A + "t"); return w + "n" + A + "t"; };
+    s = s.replace(new RegExp("\\b(cannot)\\b" + nb, "gi"), neg);
+    s = s.replace(new RegExp("\\b(do|does|did|is|are|was|were|could|should|would|has|have|had|will|can) not\\b" + nb, "gi"), neg);
+    s = s.replace(new RegExp("\\b(it|that|there|here|what|who|he|she|everyone|nobody) is\\b(?! not\\b)" + nb, "gi"), (m, w) => p() ? w + A + "s" : m);
+    s = s.replace(new RegExp("\\b(you|we|they) are\\b" + nb, "gi"), (m, w) => p() ? w + A + "re" : m);
+    s = s.replace(new RegExp("\\bI am\\b" + nb, "g"), "I" + A + "m");
+    s = s.replace(new RegExp("\\b(you|we|they|I) will\\b" + nb, "gi"), (m, w) => p() ? w + A + "ll" : m);
+    s = s.replace(new RegExp("\\b(it|that) will\\b" + nb, "gi"), (m, w) => this.rng() < 0.5 ? w + A + "ll" : m);
+    s = s.replace(/\b(I|you|we|they) have (been|got|seen|done|learned|built|made|found|covered|heard|tried|probably|already|never)\b/gi, (m, w, x) => w + A + "ve " + x);
+    s = s.replace(/\bLet us (look|dive|explore|take|start|talk|break|get|walk|dig|begin)\b/g, "Let" + A + "s $1");
+    return s;
+  }
+  dashes(s){
+    s = s.replace(/\s+--\s+/g, " — ").replace(/(?<=\w)\s*[—–]\s*(?=\w)/g, " — ");
+    const parts = s.split(" — ");
+    if (parts.length === 1) return s;
+    this.log.push("em dash ×" + (parts.length - 1));
+    if (parts.length === 3) return words(parts[1]).length <= 6 ? parts[0] + " (" + parts[1] + ") " + parts[2] : parts[0] + ", " + parts[1] + ", " + parts[2];
+    let out = parts[0];
+    for (const nx of parts.slice(1)) {
+      const w = words(nx), first = (w[0] || "").toLowerCase();
+      if (w.length >= 4 && SUBJ.has(first) && !out.trimEnd().endsWith(",")) out = out.trimEnd() + ". " + capFirst(nx);
+      else if (w.length <= 6) out = out.trimEnd() + ": " + nx;
+      else out = out.trimEnd() + ", " + nx;
+    }
+    return out;
+  }
+  semis(s){
+    if (!s.includes(";") || s.includes("&")) return [s];
+    const i = s.indexOf(";"), L = s.slice(0, i), R = s.slice(i + 1);
+    if (words(L).length >= 4 && words(R).length >= 4) { this.log.push("semicolon split"); return [L.trim() + ".", capFirst(R.trim())]; }
+    return [s];
+  }
+  splitLong(s){
+    if (words(s).length < 26) return [s];
+    for (const [j, st] of [[", which means ", "That means "], [", which is why ", "That's why "], [", but ", "But "], [", and ", "And "], [", so ", "So "]]) {
+      let idx = s.indexOf(j);
+      while (idx !== -1) {
+        const L = s.slice(0, idx), R = s.slice(idx + j.length), rw = words(R);
+        const ok = j.startsWith(", which") || (rw.length && SUBJ.has(rw[0].toLowerCase().replace(/['’]/g, "")));
+        if (words(L).length >= 8 && rw.length >= 6 && ok) { this.log.push("split long sentence at “" + j.trim() + "”"); return [L.trim() + ".", this.a(st) + R.trim()]; }
+        idx = s.indexOf(j, idx + 1);
+      }
+    }
+    return [s];
+  }
+  transition(s){
+    for (const [rx, opts] of TRANSITIONS) {
+      const m = s.match(rx);
+      if (m) {
+        const c = this.a(this.pick(opts)); let rest = s.slice(m[0].length);
+        rest = c.endsWith("? ") ? capFirst(rest) : lowerFirst(rest, this.text);
+        this.log.push("transition: " + m[0].trim() + " → " + c.trim());
+        return c + rest;
+      }
+    }
+    return s;
+  }
+  can(k){ return this.budget > 0 && !this.used.has(k); }
+  spend(k, n){ this.budget--; this.used.add(k); this.log.push("human touch: " + n); }
+  inject(sents){
+    const out = [];
+    sents.forEach((s, i) => {
+      let m = s.match(/^([A-Z][\w\s,'’-]{2,50}?) (is|are) (?:so |very |really )?(?:important|essential|crucial|critical|vital) because (.+)$/);
+      if (m && this.can("why")) { out.push(this.a("Why " + (m[2] === "is" ? "does" : "do") + " " + lowerFirst(m[1], this.text) + " matter? Because " + m[3])); this.spend("why", "rhetorical question"); return; }
+      m = s.match(/^(?:But|However,|That said,) (.+)$/);
+      if (m && i > 0 && words(s).length > 8 && this.can("catch") && this.rng() < 0.6) { out.push(this.a("Here's the catch: ") + lowerFirst(m[1], this.text)); this.spend("catch", "contrast opener"); return; }
+      out.push(s);
+      if (/\b(?:many|most|a lot of|plenty of|too many)\b.{0,40}\b(?:struggle|struggling|fail|failing|waste|wasting|lose|losing|spend hours|get stuck|miss)\b/i.test(s) && this.can("familiar") && !s.endsWith("?")) { out.push("Sound familiar?"); this.spend("familiar", "reader check-in"); }
+      else if (/\b\d{2,3}(?:\.\d+)?\s?%|\b\d+(?:\.\d+)?x\b|\b\d+ times\b/.test(s) && this.can("stat") && i + 1 < sents.length && !/^(That|This|Let|Think)/.test(sents[i + 1])) { out.push(this.a(this.pick(STAT_REACTIONS))); this.spend("stat", "reaction to a number"); }
+    });
+    return out;
+  }
+  sentences(p){
+    let t = p; ABBR.forEach((ab, i) => { t = t.split(ab).join("§" + i + "§"); });
+    return t.split(/(?<=[.!?]["”]?)\s+(?=["“(]?[A-Z0-9])/).map(x => { ABBR.forEach((ab, i) => { x = x.split("§" + i + "§").join(ab); }); return x.trim(); }).filter(Boolean);
+  }
+  regroup(s){
+    if (s.length <= 3) return [s];
+    const ps = []; let cur = [], tg = this.rng() < .5 ? 2 : 3;
+    for (const x of s) { cur.push(x); if (cur.length >= tg) { ps.push(cur); cur = []; tg = this.rng() < .5 ? 2 : 3; } }
+    if (cur.length) { if (cur.length === 1 && ps.length && words(cur[0]).length > 10) ps[ps.length - 1].push(...cur); else ps.push(cur); }
+    this.log.push("split a " + s.length + "-sentence paragraph into " + ps.length);
+    return ps;
+  }
+  prose(p){
+    let sents = [];
+    for (let s of this.sentences(p)) {
+      s = capFirst(this.contract(this.swap(this.del(s))).trim());
+      s = this.dashes(s);
+      for (const piece of this.semis(s)) sents.push(...this.splitLong(piece));
+    }
+    sents = this.inject(sents.map(s => this.transition(s)));
+    return this.regroup(sents).map(g => g.join(" ")).join("\n\n");
+  }
+  light(line){
+    const m = line.match(/^(\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)?)([\s\S]*)$/);
+    let [, pre, body] = m;
+    body = this.swap(this.del(body));
+    if (!pre.trim().startsWith("#")) body = this.dashes(this.contract(body));
+    return body ? pre + capFirst(body) : line;
+  }
+  run(){
+    const blocks = this.text.trim().split(/\n\s*\n/), out = []; let code = false;
+    for (const b of blocks) {
+      if (code || b.trimStart().startsWith("```")) { out.push(b); if ((b.match(/```/g) || []).length % 2) code = !code; continue; }
+      const lines = b.split("\n");
+      const structured = lines.filter(l => l.trim()).every(l => /^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\|)/.test(l));
+      if (structured || lines.some(l => l.trim().startsWith("|"))) { out.push(lines.map(l => l.trim().startsWith("|") ? l : this.light(l)).join("\n")); continue; }
+      const head = [];
+      while (lines.length && /^\s*#{1,6}\s/.test(lines[0])) head.push(this.light(lines.shift()));
+      const pr = lines.map(l => l.trim()).join(" ");
+      out.push([...head, ...(pr ? [this.prose(pr)] : [])].join("\n"));
+    }
+    return cleanup(out.join("\n\n"));
+  }
+}
+function cleanup(t){
+  return t.split(/(```[\s\S]*?```)/).map(p => p.startsWith("```") ? p : p
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\b(help|helps|helping|helped) (you|them|us|teams|users|people|customers|reps|leaders|sellers|marketers) to\b/g, "$1 $2")
+    .replace(/\b(is|are|was|were)n(['’])t only\b/g, "$1n$2t just")
+    .replace(/ +([,.;:!?])/g, "$1").replace(/,\s*,/g, ",").replace(/\.\s*\.(?!\.)/g, ".")
+    .replace(/\(\s+/g, "(").replace(/\s+\)/g, ")")
+    .replace(/\b([Aa]) (?=[aeiouAEIOU]\w)(?!(?:one|use[sdr]?|user|usual|unique|uni\w*|euro\w*|once)\b)/g, "$1n ")
+    .replace(/\b([Aa])n (?=[b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z])(?!(?:hour|honest|honor|SEO|SaaS|MBA|FAQ|SMS|HR|MQL|SQL|SDR|NPS|LLM)\b)/g, "$1 ")
+  ).join("").trim();
+}
+const TELLS = /\b(?:delve|leverag\w*|utiliz\w*|robust|seamless\w*|cutting[- ]edge|game[- ]chang\w*|comprehensive|meticulous\w*|pivotal|paramount|multifaceted|intricate|tapestry|realm|landscape|synerg\w*|holistic|furthermore|moreover|additionally|consequently|nevertheless|ultimately|in conclusion|it is important to note|it's important to note|in today's|ever[- ]evolving|navigat\w+ the complexities|unlock the (?:full )?potential|plays? a (?:crucial|vital|pivotal|key) role|empower\w*|foster\w*|facilitat\w*|enhanc\w*|myriad|plethora|embark\w*|testament|invaluable)\b/gi;
+function score(t){
+  const sents = t.replace(/^#.*$/gm, "").split(/(?<=[.!?])\s+/).filter(s => words(s).length > 1);
+  const n = Math.max((t.match(/[\w'’]+/g) || []).length, 1);
+  const L = sents.length ? sents.map(s => words(s).length) : [0];
+  const mean = L.reduce((a, b) => a + b, 0) / L.length;
+  const sd = Math.sqrt(L.reduce((a, b) => a + (b - mean) ** 2, 0) / L.length);
+  const burst = mean ? sd / mean : 0;
+  const tells = (t.match(TELLS) || []).length;
+  const dashes = (t.match(/—/g) || []).length + (t.match(/ -- /g) || []).length;
+  const con = (t.match(/\b\w+['’](?:t|s|re|ll|ve|m|d)\b/g) || []).length;
+  const exp = (t.match(/\b(?:do|does|is|are|can|will|was|were) not\b|\b(?:it|that|there) is\b|\b(?:you|we|they) are\b/gi) || []).length;
+  const cr = con / Math.max(con + exp, 1), q = (t.match(/\?/g) || []).length;
+  let pts = Math.min(35, tells / n * 3000) + Math.min(15, dashes / n * 3000) + 20 * Math.max(0, 1 - burst / 0.6) + 15 * (1 - cr) + (mean > 22 ? 10 : mean > 17 ? 5 : 0) + (q ? 0 : 5);
+  return {ai: Math.round(Math.min(100, pts)), words: n, tells, dashes, avg: +mean.toFixed(1), burst: +burst.toFixed(2), cr: Math.round(cr * 100), q};
+}
+
+// ---------------- page ----------------
+const SAMPLE = `# How to Leverage AI for Sales Forecasting
+
+In today's fast-paced business landscape, sales leaders need accurate forecasts. It is important to note that traditional forecasting methods are no longer enough. In this article, we will explore how AI can revolutionize your forecasting process and unlock the full potential of your pipeline data.
+
+## Why Forecasting Accuracy Matters
+
+Forecast accuracy is crucial because it drives hiring, budgeting, and board confidence. According to Gartner, 55% of sales leaders do not have high confidence in their forecasts. Furthermore, many revenue teams struggle with messy CRM data and inconsistent deal stages. This means that leadership often makes decisions based on gut feel rather than data. However, AI-powered tools can analyze thousands of signals — emails, calls, and activity — to deliver a comprehensive view of deal health. Moreover, these tools enable teams to spot risk weeks earlier than manual reviews would allow, and they reduce the time managers spend in spreadsheets.
+
+## Key Benefits
+
+- Enhanced visibility into pipeline health
+- Seamless integration with your existing CRM
+- Robust risk scoring that is updated in real time
+
+The reality is that AI does not replace sales leaders; it empowers them to make smarter decisions. It is crucial to utilize these insights in weekly pipeline reviews. As a result, teams can foster a culture of accountability and transparency.
+
+In conclusion, AI plays a pivotal role in modern sales forecasting. By leveraging the right tools, you will be able to elevate your forecasting accuracy and ensure that your team hits its number.`;
+
+const $ = id => document.getElementById(id);
+const draft = $("draft"), out = $("out");
+let variant = 0, result = "";
+const KEY = "blog-humanizer-draft";
+let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+draft.value = saved && saved.trim() ? saved : SAMPLE;
+const sampleShown = () => { $("sampleNote").hidden = draft.value.trim() !== SAMPLE.trim(); };
+
+function marked(src, res){
+  const norm = w => w.toLowerCase().replace(/^[^\w]+|[^\w]+$/g, "");
+  const A = words(src).map(norm), B = words(res).map(norm), keep = new Set();
+  if (A.length * B.length > 8e6) return null;
+  const m = A.length, n = B.length, dp = Array.from({length: m + 1}, () => new Uint16Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let i = 0, j = 0;
+  while (i < m && j < n) { if (A[i] === B[j]) { keep.add(j); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++; }
+  return keep;
+}
+function render(res, keep){
+  let k = 0, code = false;
+  const wordHtml = line => line.split(/(\s+)/).map(tok => { if (!tok || /^\s+$/.test(tok)) return tok; const isNew = keep && !keep.has(k); k++; return isNew ? "<ins>" + esc(tok) + "</ins>" : esc(tok); }).join("");
+  const skip = line => { k += words(line).length; };
+  return res.split(/\n\s*\n/).map(b => {
+    if (code || b.trimStart().startsWith("```")) { skip(b); if ((b.match(/```/g) || []).length % 2) code = !code; return "<pre>" + esc(b) + "</pre>"; }
+    return b.split("\n").map(line => {
+      const h = line.match(/^(\s*)(#{1,6})(\s+)([\s\S]*)$/);
+      if (h) { k++; return "<h3" + (h[2].length === 1 ? ' class="h1"' : "") + ">" + wordHtml(h[4]) + "</h3>"; }
+      const li = line.match(/^\s*([-*+]|\d+[.)])(\s+)([\s\S]*)$/);
+      if (li) { k++; return '<div class="li">' + (/\d/.test(li[1]) ? esc(li[1]) : "•") + " " + wordHtml(li[3]) + "</div>"; }
+      return "<p>" + wordHtml(line) + "</p>";
+    }).join("");
+  }).join("");
+}
+function go(){
+  const text = draft.value;
+  try { localStorage.setItem(KEY, text); } catch (e) {}
+  sampleShown();
+  $("inWords").textContent = words(text).length + " words";
+  if (!text.trim()) { out.innerHTML = '<p class="empty">Paste a draft on the left, then press Humanize.</p>'; result = ""; $("sFrom").textContent = "–"; $("sTo").textContent = "–"; $("metrics").innerHTML = ""; $("log").innerHTML = ""; $("logSum").textContent = "Every change (0)"; $("outWords").textContent = "0 words"; return; }
+  const h = new Humanizer(text, (hash(text) + variant * 7919) >>> 0, +$("intensity").value);
+  result = h.run();
+  out.innerHTML = render(result, marked(text, result));
+  const b = score(text), a = score(result);
+  $("sFrom").textContent = b.ai; $("sTo").textContent = a.ai;
+  $("outWords").textContent = words(result).length + " words";
+  const rows = [["AI-likeness score", "ai", -1], ["AI tell words", "tells", -1], ["Em dashes", "dashes", -1], ["Average sentence length (words)", "avg", -1], ["Rhythm variety (higher is more human)", "burst", 1], ["Contractions used (%)", "cr", 1], ["Questions", "q", 1], ["Words", "words", 0]];
+  $("metrics").innerHTML = rows.map(([l, k, d]) => "<tr><td>" + l + "</td><td>" + b[k] + "</td><td" + (d && (a[k] - b[k]) * d > 0 ? ' class="better"' : "") + ">" + a[k] + "</td></tr>").join("");
+  $("log").innerHTML = h.log.map(x => "<li>" + esc(x) + "</li>").join("");
+  $("logSum").textContent = "Every change (" + h.log.length + ")";
+}
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1800); }
+
+$("run").addEventListener("click", () => { variant = 0; go(); });
+$("again").addEventListener("click", () => { variant++; go(); toast("New variation"); });
+$("intensity").addEventListener("change", go);
+$("marks").addEventListener("change", e => out.classList.toggle("marks", e.target.checked));
+$("clear").addEventListener("click", () => { draft.value = ""; go(); draft.focus(); });
+draft.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); variant = 0; go(); } });
+draft.addEventListener("input", () => { $("inWords").textContent = words(draft.value).length + " words"; sampleShown(); try { localStorage.setItem(KEY, draft.value); } catch (e) {} });
+$("copy").addEventListener("click", async () => {
+  if (!result) return toast("Nothing to copy yet");
+  try { await navigator.clipboard.writeText(result); toast("Copied"); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selected: press Ctrl+C to copy"); }
+});
+go();
+}
+</script>
+</body>
+</html>

@@ -451,7 +451,7 @@ class Humanizer:
         protected = para
         for i, ab in enumerate(ABBREVIATIONS):
             protected = protected.replace(ab, f"§{i}§")
-        parts = re.split(r"(?<=[.!?])[\"”]?\s+(?=[\"“(]?[A-Z0-9])", protected)
+        parts = re.split(r"(?:(?<=[.!?])|(?<=[.!?][\"”]))\s+(?=[\"“(]?[A-Z0-9])", protected)
         res = []
         for p in parts:
             for i, ab in enumerate(ABBREVIATIONS):
